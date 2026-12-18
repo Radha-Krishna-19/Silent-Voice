@@ -78,6 +78,12 @@ export async function textToSign(text) {
 }
 
 /** Gloss ordering only, without animation frames. */
+/** Sign one vocabulary word exactly (no English parsing). */
+export async function signWord(label) {
+  const { data } = await api.post("/text-to-sign", { text: label, labels: [label] });
+  return data;
+}
+
 export async function textToGloss(text) {
   const { data } = await api.post("/text-to-gloss", { text });
   return data;

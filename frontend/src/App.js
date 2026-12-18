@@ -14,6 +14,7 @@ import Transcripts from "./pages/Transcripts";
 import Settings from "./pages/Settings";
 import About from "./pages/About";
 import Research from "./pages/Research";
+import Team from "./pages/Team";
 import Rubric from "./pages/Rubric";
 import { needsGate } from "./lib/auth";
 import { useEffect } from "react";
@@ -51,6 +52,7 @@ function AnimatedRoutes() {
         <Route path="/settings" element={g(<Settings />)} />
         <Route path="/about" element={g(<About />)} />
         <Route path="/research" element={g(<Research />)} />
+        <Route path="/team" element={<Team />} />
         <Route path="/rubric" element={g(<Rubric />)} />
         {/* Old bookmark from before the gate existed. */}
         <Route path="/auth" element={<Navigate to="/" replace />} />

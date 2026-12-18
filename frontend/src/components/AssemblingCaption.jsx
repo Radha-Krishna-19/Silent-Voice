@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {motion} from "framer-motion";
 import { useReducedMotionPref } from "./motion/preference";
 
-export const AssemblingCaption = ({ text, speed = 28, className = "", onDone }) => {
+export const AssemblingCaption = ({ text, speed = 28, className = "", onDone, unsure = false, placeholder = false }) => {
   const [visible, setVisible] = useState(0);
   const reduced = useReducedMotionPref();
 
@@ -28,7 +28,7 @@ export const AssemblingCaption = ({ text, speed = 28, className = "", onDone }) 
   return (
     <div
       data-testid="assembling-caption"
-      className={`font-display text-[2.75rem] leading-[1.1] tracking-tight text-cream ${className}`}
+      className={`font-display text-[2.75rem] leading-[1.1] tracking-tight ${placeholder ? "text-cream/45" : unsure ? "text-cream/60" : "text-cream"} ${className}`}
       aria-live="polite"
     >
       {text.split("").map((ch, i) => (
@@ -47,6 +47,11 @@ export const AssemblingCaption = ({ text, speed = 28, className = "", onDone }) 
         style={{ opacity: visible < text.length ? 1 : 0 }}
         aria-hidden="true"
       />
+      {unsure && !placeholder && (
+        <span className="ml-3 align-middle text-[11px] uppercase tracking-[0.2em] text-copper/80 border border-copper/40 rounded-sm px-2 py-0.5">
+          not sure
+        </span>
+      )}
     </div>
   );
 };

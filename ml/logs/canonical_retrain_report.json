@@ -1,5 +1,5 @@
 {
-  "started": "2026-10-15 14:21:41",
+  "started": "2026-12-03 01:06:54",
   "models": {
     "cnn": {
       "test_acc": 0.9595015576323987,
@@ -7,7 +7,14 @@
       "classes": 261,
       "served_before": 0.8738317757009346,
       "deployed": true
+    },
+    "bilstm": {
+      "test_acc": 0.9143302180685359,
+      "test_clips": 642,
+      "classes": 261,
+      "served_before": 0.9174454828660437,
+      "deployed": false
     }
   },
-  "minutes": 16.0
+  "minutes": 31.5
 }

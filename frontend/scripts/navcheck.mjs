@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const has = (id) => !!w.document.querySelector(`[data-testid="${id}"]`);
 const PAGES = { "/live": "live-page", "/settings": "settings-page", "/practice": "practice-page",
   "/about": "about-page", "/reverse": "reverse-page", "/transcripts": "transcripts-page",
-  "/contribute": "contribute-page", "/rubric": "rubric-page", "/research": "research-page", "/home": "landing-page" };
+  "/contribute": "contribute-page", "/rubric": "rubric-page", "/research": "research-page", "/team": "team-page", "/home": "landing-page" };
 const PATH = ["/settings", "/practice", "/about", "/reverse", "/transcripts", "/live", "/contribute",
   "/rubric", "/practice", "/reverse", "/research", "/live", "/home"];
 

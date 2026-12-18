@@ -32,7 +32,7 @@ import sys
 import time
 from collections import deque
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 import numpy as np
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -57,6 +57,7 @@ import practice  # noqa: E402
 import auth  # noqa: E402
 import contrib  # noqa: E402
 from segmenter import SignSegmenter  # noqa: E402
+import framing  # noqa: E402
 from monitor import monitor  # noqa: E402
 
 app = FastAPI(title="Silent Voice", version="1.2")
@@ -125,6 +126,7 @@ class Frame(BaseModel):
     practice_label: Optional[str] = None     # capture mode: also score the attempt against this word
     mirror: bool = False                      # practice scoring: learner mirrors the reference
     left_handed: bool = False                 # flip the incoming sign so a left-handed signer is read as the right-handed signers the model was trained on
+    vocab: str = "all"                        # "all" (261 words) | "focused" (everyday words only, more reliable live)
 
 
 def _decode(data_url: str) -> Optional[np.ndarray]:
@@ -208,10 +210,18 @@ def _ws_rate_limited(client_ip: str) -> bool:
     return len(hits) > MAX_WS_CONNECTS
 
 
-# "Step 1" smoothing from ml/ROADMAP.md: drop low-confidence continuous-mode
-# predictions server-side rather than passing every noisy guess to the client
-# — gives the sentence-formation step a cleaner gloss stream to work with.
-CONTINUOUS_CONFIDENCE_FLOOR = 0.5
+# "Step 1" smoothing from ml/ROADMAP.md: originally dropped any continuous-mode
+# guess below 0.5 confidence entirely, on the theory that the sentence-formation
+# step deserves a clean gloss stream. In practice a live laptop webcam (different
+# framing, lighting and signer than the INCLUDE training clips) routinely scores
+# real, correct signs well under 0.5 -- so that floor was silently swallowing
+# most live predictions, which looked like "the hand/skeleton shows but no sign
+# is ever recognised". A guess is still useful context even when unsure, so we
+# now only drop results that are essentially noise (worse than ~2.5x chance
+# level across 261 classes) and tag the rest as low-confidence for the UI to
+# show distinctly instead of hiding.
+CONTINUOUS_CONFIDENCE_FLOOR = 0.01
+CONTINUOUS_LOW_CONFIDENCE = 0.5   # below this, UI should mark the guess as unsure
 
 
 @app.websocket("/ws/frame")
@@ -281,7 +291,8 @@ async def ws_frame(websocket: WebSocket) -> None:
                     is_recording = False
                     if len(recording) >= 4:
                         win = _window(recording, f.left_handed)
-                        prediction = inference.predict(win.tolist(), f.model or inference.DEFAULT_ARCH)
+                        prediction = inference.predict(win.tolist(), f.model or inference.DEFAULT_ARCH,
+                                                       allowed=inference.FOCUSED_WORDS if f.vocab == "focused" else None)
                         # Keep the window (module-level, matches practice.py's
                         # existing single-session contract) so Practice mode
                         # can score this exact attempt without the client
@@ -320,9 +331,12 @@ async def ws_frame(websocket: WebSocket) -> None:
                 seg = segmenter.push(feats, hv)
                 if seg is not None:
                     win = _window(list(seg), f.left_handed)
-                    prediction = inference.predict(win.tolist(), f.model or inference.DEFAULT_ARCH)
+                    prediction = inference.predict(win.tolist(), f.model or inference.DEFAULT_ARCH,
+                                                   allowed=inference.FOCUSED_WORDS if f.vocab == "focused" else None)
                     if prediction and prediction.get("confidence", 0) < CONTINUOUS_CONFIDENCE_FLOOR:
-                        prediction = None
+                        prediction = None       # noise floor -- essentially a non-answer
+                    elif prediction:
+                        prediction["low_confidence"] = prediction.get("confidence", 0) < CONTINUOUS_LOW_CONFIDENCE
                     finished = True
             last_mode = f.mode
 
@@ -339,6 +353,7 @@ async def ws_frame(websocket: WebSocket) -> None:
                 "recorded_frames": len(recording) if f.mode != "continuous" else segmenter.length,
                 "segmenting": segmenter.active if f.mode == "continuous" else False,
                 "hands_visible": hands_visible,
+                "framing": framing.framing_hint(res.pose_landmarks),
                 "finished": finished,
                 "server_ms": round((time.perf_counter() - t0) * 1000, 1),
             })
@@ -426,6 +441,7 @@ def comparison():
 # --------------------------------------------------------------------------- #
 class TextIn(BaseModel):
     text: str
+    labels: Optional[List[str]] = None   # exact vocabulary labels (Reverse page word picker)
 
 
 def _hands3d(ref) -> list:
@@ -443,7 +459,7 @@ def text_to_sign(body: TextIn):
     """Full payload: gloss ordering plus the frames needed to render it.
     Each available word also carries `hands3d` — the same reference clip the
     Practice page uses — for the 3-D hand view."""
-    out = gloss.build_sequence(body.text)
+    out = gloss.build_sequence(body.text, labels=body.labels)
     for it in out.get("items", []):
         if it.get("available"):
             ref = practice.reference(it["label"])

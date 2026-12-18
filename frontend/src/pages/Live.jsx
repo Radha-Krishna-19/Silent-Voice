@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import { Pause, Play, VolumeX, Volume2, Trash2, Circle, Video, VideoOff, AlertTriangle, Sparkles } from "lucide-react";
 import Nav from "../components/Nav";
 import LandmarkOverlay from "../components/LandmarkOverlay";
 import AssemblingCaption from "../components/AssemblingCaption";
 import ConfidenceChip from "../components/ConfidenceChip";
 import PrivacyBadge from "../components/PrivacyBadge";
-import Waveform from "../components/Waveform";
 import useLiveCapture from "../hooks/useLiveCapture";
-import { LIVE_CAPTION_QUEUE, RECENT_TRANSCRIPT } from "../lib/mockData";
 import { loadSettings } from "../lib/storage";
 import { VOCAB_SIZE } from "../lib/vocabulary";
 import { saveSession } from "../lib/sessions";
@@ -24,8 +23,16 @@ export default function Live() {
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [model, setModel] = useState(() => loadSettings().model ?? "cnn");
+  // Everyday words (20) by default: a new signer's webcam differs from the studio
+  // recordings, and picking among 20 words is far more reliable than among 261.
+  const [vocab, setVocab] = useState(() => {
+    try { return localStorage.getItem("sv-vocab") || "focused"; } catch { return "focused"; }
+  });
+  const chooseVocab = (v) => {
+    setVocab(v);
+    try { localStorage.setItem("sv-vocab", v); } catch { /* storage unavailable: keep it for this visit */ }
+  };
   const [transcript, setTranscript] = useState([]);
-  const [demoIdx, setDemoIdx] = useState(0);
   const [sentence, setSentence] = useState(null);       // { sentence, source }
   const [sentenceBusy, setSentenceBusy] = useState(false);
   const scrollRef = useRef(null);
@@ -35,7 +42,7 @@ export default function Live() {
   const sentencedCount = useRef(0);   // how many transcript rows the last sentence covered
   const pauseTimer = useRef(null);
 
-  const cap = useLiveCapture({ model, mode: "continuous", leftHanded: Boolean(settings.current.leftHanded) });
+  const cap = useLiveCapture({ model, mode: "continuous", leftHanded: Boolean(settings.current.leftHanded), vocab });
   const live = cap.isLive;
 
   // Persist the session when the camera stops. Real entries only — an empty
@@ -57,8 +64,6 @@ export default function Live() {
     if (!live) startedAt.current = null;
   }, [live]);
 
-  // Demo mode is ONLY used before the camera is started. It is always labelled.
-  const demo = cap.status === "idle" || cap.status === "requesting";
 
   // ---- append real predictions to the transcript, de-duplicated -----------
   useEffect(() => {
@@ -74,17 +79,12 @@ export default function Live() {
         ts: mmss(cap.elapsed),
         text: gloss,
         confidence: p.confidence ?? 0,
-        corrections: (p.topk ?? []).slice(1, 4).map((c) => c.label ?? c[0]).filter(Boolean),
+        lowConfidence: Boolean(p.low_confidence),
+        corrections: (p.alternatives ?? p.topk ?? []).slice(0, 3).map((c) => c.label ?? c[0]).filter(Boolean),
       },
     ]);
   }, [cap.prediction, cap.elapsed, paused]);
 
-  // Demo caption rotation, only while idle.
-  useEffect(() => {
-    if (!demo || paused) return undefined;
-    const t = setTimeout(() => setDemoIdx((i) => (i + 1) % LIVE_CAPTION_QUEUE.length), 4200);
-    return () => clearTimeout(t);
-  }, [demoIdx, demo, paused]);
 
   useEffect(() => {
     // Element.scrollTo is missing in some environments (jsdom, older WebViews);
@@ -139,11 +139,16 @@ export default function Live() {
     }
   }, [live]);
 
-  const rows = demo ? RECENT_TRANSCRIPT : transcript;
+  // No demo data: before the camera starts the transcript is simply empty.
+  const rows = transcript;
   const currentEntry = rows[rows.length - 1];
   const caption = live
-    ? (cap.prediction?.gloss ?? cap.prediction?.label ?? (cap.handsVisible ? "…" : "Show your hands to the camera"))
-    : LIVE_CAPTION_QUEUE[demoIdx];
+    ? (cap.prediction?.gloss ?? cap.prediction?.label ?? (cap.handsVisible ? "Watching… lower your hands to finish the word" : "Raise your hands to sign a word"))
+    : "Start the camera to sign";
+
+  // How many hands MediaPipe found in the last frame — shown on the video so a
+  // signer can see, before signing a two-handed word, that both are in frame.
+  const handCount = (cap.landmarks?.left?.length ? 1 : 0) + (cap.landmarks?.right?.length ? 1 : 0);
 
   const avgConf = rows.length
     ? Math.round((rows.reduce((s, e) => s + (e.confidence ?? 0), 0) / rows.length) * 100)
@@ -153,7 +158,7 @@ export default function Live() {
     <div className="min-h-screen bg-ink text-cream" data-testid="live-page">
       <Nav />
       <main className="pt-24 pb-8 px-6 md:px-8 lg:px-12 max-w-[1600px] mx-auto">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
           <div>
             <div className="micro-caps mb-1">Live translation</div>
             <h1 className="font-display text-3xl md:text-4xl tracking-tight">ISL → English</h1>
@@ -164,14 +169,6 @@ export default function Live() {
                 <Circle className="w-2 h-2 fill-red-400 text-red-400 animate-landmark-pulse" strokeWidth={0} />
                 Recording
               </div>
-            )}
-            {demo && (
-              <span
-                data-testid="demo-badge"
-                className="text-[10px] uppercase tracking-widest text-copper border border-copper/40 px-2 py-0.5 rounded-sm"
-              >
-                Demo data
-              </span>
             )}
             <PrivacyBadge />
           </div>
@@ -193,10 +190,24 @@ export default function Live() {
           </div>
         )}
 
-        <p data-testid="live-limits" className="mb-4 text-xs text-cream/50 leading-relaxed max-w-3xl">
-          How to get a reading: sign one word, then lower your hands for a moment — each raise-and-lower is read as one word.
-          Keep your head and shoulders in view. It knows {VOCAB_SIZE} words only, ignores facial expression, and was tested on
-          recorded clips, not yet on live webcam users, so expect mistakes. Left-handed? Turn that on in Settings.
+        <div data-testid="live-limits" className="mb-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          {[
+            ["Get in frame", "Sit back until your head, shoulders and both hands are visible. The badge on the video says how many hands it can see."],
+            ["Sign one word", `Most of the ${VOCAB_SIZE} words use both hands, so keep both in view for the whole sign. One-handed words need only one.`],
+            ["Lower your hands", "Dropping your hands ends the word and it's read. Unsure guesses still show, dimmed and marked."],
+          ].map(([t, b], i) => (
+            <div key={t} className="glass-card rounded-sm px-5 py-4">
+              <div className="flex items-baseline gap-3 mb-1">
+                <span className="font-display text-2xl text-copper">{`0${i + 1}`}</span>
+                <span className="text-sm text-cream/90 font-medium">{t}</span>
+              </div>
+              <p className="text-xs text-cream/50 leading-relaxed">{b}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mb-4 text-xs text-cream/50 leading-relaxed max-w-3xl">
+          It reads hands and body, not facial expression, and was measured on studio recordings, so expect some
+          mistakes on a webcam. Left-handed? Turn that on in <Link to="/settings" className="focus-ring rounded-sm underline underline-offset-4 hover:text-cream">Settings</Link>.
         </p>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -218,32 +229,62 @@ export default function Live() {
                 </>
               )}
               <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-ink/90" />
-              <LandmarkOverlay className="opacity-95" live={live ? cap.landmarks : null} />
+              {live && <LandmarkOverlay className="opacity-95" live={cap.landmarks} />}
 
               <div className="absolute top-4 left-4 flex items-center gap-2">
                 <span className="micro-caps text-cyan">
                   {live ? `Live · ${cap.serverMs ?? "–"} ms` : "Cam 01 · preview"}
                 </span>
               </div>
-              <div className="absolute top-4 right-4 flex items-center gap-2 text-[10px] uppercase tracking-widest text-cream/50">
-                <span>21 hand · 33 pose keypoints</span>
-              </div>
-
-              <div className="absolute bottom-0 left-0 right-0 p-8">
-                <div className="flex items-center gap-3 mb-4">
-                  <ConfidenceChip confidence={live ? (cap.prediction?.confidence ?? 0) : (currentEntry?.confidence ?? 0.7)} />
-                  {!muted && <Waveform active={!paused} />}
+              {live && (
+                <div
+                  data-testid="hands-status"
+                  className={`absolute top-4 right-4 px-2.5 py-1 rounded-sm text-[10px] uppercase tracking-widest bg-ink/80 border ${
+                    handCount === 2 ? "text-cyan border-cyan/40" : handCount === 1 ? "text-copper border-copper/40" : "text-cream/60 border-cream/10"
+                  }`}
+                >
+                  {handCount === 2 ? "Both hands in view" : handCount === 1 ? "One hand in view" : "No hands in view"}
                 </div>
-                <AssemblingCaption key={caption} text={caption} />
+              )}
+
+              {live && cap.framing && (
+                <div
+                  data-testid="framing-hint"
+                  role="status"
+                  className="absolute top-14 left-1/2 -translate-x-1/2 max-w-[90%] px-3 py-1.5 rounded-sm bg-ink/85 border border-copper/50 text-copper text-xs text-center"
+                >
+                  {cap.framing}
+                </div>
+              )}
+
+              <div className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-20 md:px-8">
+                {live && cap.prediction && (
+                  <div className="flex items-center gap-3 mb-4">
+                    <ConfidenceChip confidence={cap.prediction.confidence ?? 0} />
+                  </div>
+                )}
+                <AssemblingCaption
+                  text={caption}
+                  placeholder={!live || !cap.prediction}
+                  unsure={live && Boolean(cap.prediction?.low_confidence)}
+                />
                 {(currentEntry?.confidence ?? 1) < 0.7 && currentEntry?.corrections?.length > 0 && (
                   <div className="mt-4 flex flex-wrap gap-1.5" data-testid="correction-chips">
                     <span className="micro-caps text-cream/50 mr-1 self-center">Meant?</span>
                     {currentEntry.corrections.map((c) => (
                       <button
                         key={c}
+                        data-testid={`correction-${c}`}
+                        onClick={() =>
+                          // Replace the last recognised word with the one the signer meant.
+                          setTranscript((prev) => prev.map((e, i) =>
+                            i === prev.length - 1
+                              ? { ...e, text: c.replace(/_/g, " ").toUpperCase(), confidence: 1, lowConfidence: false, corrections: [], corrected: true }
+                              : e))
+                        }
                         className="focus-ring px-2.5 py-1 text-[11px] uppercase tracking-widest border border-cream/20 rounded-sm text-cream/70 hover:border-cyan hover:text-cyan transition-colors"
                       >
-                        {c}
+                        {c.replace(/_/g, " ")}
                       </button>
                     ))}
                   </div>
@@ -288,21 +329,45 @@ export default function Live() {
               </div>
             </div>
 
-            <div className="mt-4 flex items-center justify-end">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-1 p-1 glass-card rounded-sm" role="group" aria-label="Which words to recognise" data-testid="vocab-switcher">
+                {[["focused", "Everyday words (20)"], ["all", "All 261 words"]].map(([v, label]) => (
+                  <button
+                    key={v}
+                    onClick={() => chooseVocab(v)}
+                    aria-pressed={vocab === v}
+                    className={`focus-ring px-3 py-1.5 text-xs uppercase tracking-widest rounded-sm transition-colors ${
+                      vocab === v ? "bg-cyan/20 text-cyan" : "text-cream/50 hover:text-cream"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {vocab === "focused" && cap.backend?.focused_words?.length > 0 && (
+                <p className="basis-full order-last text-xs text-cream/50 leading-relaxed" data-testid="focused-words">
+                  Understands: {cap.backend.focused_words.map((w) => w.replace(/_/g, " ")).join(", ")}.
+                </p>
+              )}
               <div className="flex items-center gap-4">
-                <div className="flex items-center gap-1 p-1 glass-card rounded-sm" data-testid="model-switcher">
-                  {["bilstm", "cnn"].map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setModel(m)}
-                      className={`focus-ring px-3 py-1.5 text-xs uppercase tracking-widest rounded-sm transition-colors ${
-                        model === m ? "bg-cyan/20 text-cyan" : "text-cream/50 hover:text-cream"
-                      }`}
-                    >
-                      {m === "bilstm" ? "BiLSTM" : "CNN"}
-                    </button>
-                  ))}
-                </div>
+                {/* Only offer architectures the backend actually has loaded and trusts
+                    (see backend/inference.py STALE_ARCHS) — offering a stale checkpoint
+                    here just produces confident-looking garbage. */}
+                {(cap.backend?.models?.length ? cap.backend.models : ["cnn"]).length > 1 && (
+                  <div className="flex items-center gap-1 p-1 glass-card rounded-sm" data-testid="model-switcher">
+                    {(cap.backend?.models?.length ? cap.backend.models : ["cnn"]).map((m) => (
+                      <button
+                        key={m}
+                        onClick={() => setModel(m)}
+                        className={`focus-ring px-3 py-1.5 text-xs uppercase tracking-widest rounded-sm transition-colors ${
+                          model === m ? "bg-cyan/20 text-cyan" : "text-cream/50 hover:text-cream"
+                        }`}
+                      >
+                        {m === "bilstm" ? "BiLSTM" : m === "cnn" ? "CNN" : m.charAt(0).toUpperCase() + m.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="text-xs text-cream/40">Session · {mmss(live ? cap.elapsed : 0)}</div>
               </div>
             </div>
@@ -350,9 +415,9 @@ export default function Live() {
                   className="border-l-2 border-copper/60 pl-3 py-1"
                 >
                   <div className="text-[10px] text-cream/40 uppercase tracking-widest mb-0.5">
-                    {e.ts} · {Math.round((e.confidence ?? 0) * 100)}%
+                    {e.ts} · {Math.round((e.confidence ?? 0) * 100)}%{e.lowConfidence ? " · unsure" : ""}
                   </div>
-                  <div className="text-sm text-cream/90 leading-snug">{e.text}</div>
+                  <div className={`text-sm leading-snug ${e.lowConfidence ? "text-cream/55" : "text-cream/90"}`}>{e.text}</div>
                 </motion.div>
               ))}
               {rows.length === 0 && (

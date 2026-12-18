@@ -147,6 +147,11 @@ Trained on the **full INCLUDE corpus**: 261 classes, 4,276 clips, stratified
 | Parameters | 2,665,477 | **736,773** |
 | Training time (CPU) | 1,953 s | **287 s** |
 
+> **Current numbers.** The table above is the original raw-pose research run. After the camera-position
+> fix the CNN was retrained on canonical data and scores **95.95%** on the same 642 clips; the retrained
+> BiLSTM scores 91.43% (see "BiLSTM, retrained" below). Both are on a split stratified by class, not by
+> signer, so they overstate what a new signer would see.
+
 **The CNN wins on every axis** — more accurate *and* 3.6× smaller *and* 5.6×
 faster. There is no accuracy-for-speed trade-off to argue about.
 
@@ -303,10 +308,33 @@ clips in a 5 s buffer; **they are simulations on INCLUDE clips, not tests on liv
    **Fix:** the sign segmenter above.
 3. **Handedness.** See above (flipped input: 96.0%, same as right-handed).
 
-**BiLSTM caveat.** Only the CNN has been retrained. The BiLSTM research checkpoint (91.74% on raw clips)
-scores **61.7%** when served through canonicalisation, so in the live app it is worse than the CNN. Retrain it
-with `retrain_canonical.py --models bilstm` (about 30 minutes) before using it live. The BiLSTM-vs-CNN
-comparison in section 3 (94.55% vs 91.74%) is the original raw-pose research result and is unchanged.
+**BiLSTM, retrained on canonical data (2026-12-03).** The BiLSTM was retrained with
+`ml/scripts/retrain_canonical.py --models bilstm` (60 epochs, no augmentation, about 31 minutes on CPU) and
+reached **91.43%** on the same 642 held-out clips. The 91.74% BiLSTM that was already being served scored
+91.74% on those clips too, so the new checkpoint was **not deployed**. The CNN stays the live model:
+**95.95%** against the BiLSTM's 91.43% on the same canonical clips, with 3.6x fewer parameters and a lower
+latency. The comparison in section 3 (94.55% vs 91.74%) is the original raw-pose research result; the
+retrained numbers above are the current ones (`ml/logs/canonical_retrain_report.json`).
+
+### Live use: "everyday words" mode and a framing guide (2026-12-03)
+
+A new signer on a webcam looks different from the studio recordings the model learned from, and
+picking among all 261 words lets similar signs get confused. Two changes make live use more
+reliable:
+
+- **Everyday words (default on the Live page).** The answer is limited to 20 words people
+  actually need (hello, thank you, doctor, medicine, today...; `inference.FOCUSED_WORDS`, from
+  `ml/scripts/classes_isl20.txt`). The page lists the 20 words, and *All 261 words* is one click
+  away. Measure the effect on the held-out test clips with `cd backend && python eval_focused.py`
+  (writes `ml/logs/focused_eval.json`).
+- **Framing guide.** Recognition moves every sign to the INCLUDE signer position using the
+  shoulders, so the Live page now says when to move back, come closer, or bring both shoulders
+  into view (`backend/framing.py`).
+- **Teach it your signing.** For your own hands and camera, record each word about five times on
+  the Contribute page, then press Retrain. The new model is kept only if test accuracy does not drop.
+
+Tests: `python test_focused.py` (17 checks, including the real model never answering outside the
+list in everyday mode).
 
 Still not solved, and not claimed: accuracy for real webcam users (lighting, blur, skin tone, clothing,
 signer variance — the split is by class, not signer), signs longer than 3 s, and any word outside the

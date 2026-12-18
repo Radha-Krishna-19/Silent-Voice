@@ -9,9 +9,9 @@
  * The distinction matters: the old hero was an illustration of the idea, this
  * one is the product doing its job before you have clicked anything.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useInView } from "framer-motion";
 import {
   ArrowUpRight, Radio, MessageSquare, Sparkles, ShieldCheck, Loader2,
 } from "lucide-react";
@@ -22,7 +22,7 @@ import {
   PageTransition, EASE,
 } from "../components/motion";
 import {
-  Marquee, Parallax, ScrollScene, Scramble, Spotlight, ScrollSkew,
+  Marquee, Parallax, Scramble, Spotlight, ScrollSkew,
 } from "../components/motion/advanced";
 import {
   MaskReveal, WordReveal, Counter, GradientSweep, CharHover, Shimmer,
@@ -49,8 +49,11 @@ export default function Landing() {
     let alive = true;
     fetchComparison()
       .then((d) => {
-        if (!alive || !d?.available) return;
-        const best = (d.models || []).reduce(
+        if (!alive || !d || d.available === false) return;   // the server omits `available` when results exist
+        // comparison.json keys models by name ({bilstm: {...}, cnn: {...}}), so
+        // .reduce on it threw and .catch swallowed it: the strip only ever showed dashes.
+        const list = Array.isArray(d.models) ? d.models : Object.values(d.models || {});
+        const best = list.reduce(
           (a, b) => ((b.test_acc ?? 0) > (a?.test_acc ?? 0) ? b : a),
           null
         );
@@ -67,6 +70,12 @@ export default function Landing() {
   }, []);
 
   const [word, setWord] = useState(null);
+
+  // Pipeline cards light up in order once the section scrolls into view.
+  // This used to be a 260vh pinned ScrollScene: its content filled one screen,
+  // so ~1.5 screens of scrolling showed nothing new (empty space at the bottom).
+  const pipeRef = useRef(null);
+  const pipeIn = useInView(pipeRef, { once: true, amount: 0.35 });
 
 
   return (
@@ -125,7 +134,7 @@ export default function Landing() {
               <p className="text-lg md:text-xl text-cream/70 max-w-xl leading-relaxed mb-8">
                 <WordReveal
                   delay={0.5}
-                  text={`An Indian Sign Language word recogniser over a ${VOCAB_SIZE}-word vocabulary. Sign one word at a time and get a caption and a voice. Type English and watch the words replayed as a 3D hand skeleton from recorded landmarks.`}
+                  text={`An Indian Sign Language word recogniser over a ${VOCAB_SIZE}-word vocabulary. Sign one word at a time and get a caption and a voice. Pick any of those words and watch it signed back as a 3D hand skeleton from recorded landmarks.`}
                 />
               </p>
 
@@ -168,7 +177,7 @@ export default function Landing() {
                   </motion.button>
                 </Magnetic>
                 <Link to="/reverse" data-testid="landing-cta-reverse" className="btn-ghost-cream focus-ring">
-                  Try reverse mode
+                  Learn a sign
                 </Link>
                 <PrivacyBadge className="ml-2" />
               </div>
@@ -304,8 +313,8 @@ export default function Landing() {
       </section>
 
       {/* ============================================ PIPELINE, scroll-driven */}
-      <ScrollScene height="260vh">
-        {(p) => (
+      <section ref={pipeRef} className="relative py-24">
+        {((p) => (
           <div className="w-full px-6 md:px-12 lg:px-24 max-w-[1440px] mx-auto">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
               <div className="lg:col-span-5">
@@ -324,7 +333,7 @@ export default function Landing() {
                 <div className="mt-8 h-px bg-cream/10 relative overflow-hidden">
                   <div
                     className="absolute inset-y-0 left-0 bg-copper"
-                    style={{ width: `${p * 100}%` }}
+                    style={{ width: `${p * 100}%`, transition: "width 1.4s cubic-bezier(.16,1,.3,1)" }}
                   />
                 </div>
               </div>
@@ -346,7 +355,7 @@ export default function Landing() {
                         y: lit ? 0 : 14,
                         borderColor: lit ? "rgba(201,123,74,0.45)" : "rgba(242,236,224,0.10)",
                       }}
-                      transition={{ duration: 0.4, ease: EASE }}
+                      transition={{ duration: 0.45, ease: EASE, delay: lit ? 0.2 + i * 0.25 : 0 }}
                       className="glass-card rounded-sm p-6 border"
                     >
                       <div className="flex items-baseline justify-between mb-3">
@@ -361,8 +370,8 @@ export default function Landing() {
               </div>
             </div>
           </div>
-        )}
-      </ScrollScene>
+        ))(pipeIn ? 1 : 0)}
+      </section>
 
       {/* ============================================ GUEST NUDGE */}
       {guest && (
@@ -402,6 +411,7 @@ export default function Landing() {
           </div>
           <div className="flex flex-wrap items-center gap-6 text-sm text-cream/60">
             <Link to="/about" className="hover:text-cream focus-ring rounded-sm">About</Link>
+            <Link to="/team" className="hover:text-cream focus-ring rounded-sm" data-testid="footer-team">Team</Link>
             <Link to="/research" className="hover:text-cream focus-ring rounded-sm">Research</Link>
             <Link to="/rubric" className="hover:text-cream focus-ring rounded-sm">Rubric</Link>
             <Link to="/settings" className="hover:text-cream focus-ring rounded-sm">Settings</Link>

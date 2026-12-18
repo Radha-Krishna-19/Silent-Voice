@@ -26,7 +26,7 @@ const JPEG_QUALITY = 0.7;
 const CAPTURE_W = 640;
 
 export default function useLiveCapture({
-  model = null, mode = "continuous", contributeLabel = null, practiceLabel = null, mirror = false, leftHanded = false,
+  model = null, mode = "continuous", contributeLabel = null, practiceLabel = null, mirror = false, leftHanded = false, vocab = "all",
 } = {}) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -41,6 +41,8 @@ export default function useLiveCapture({
   practiceRef.current = { label: practiceLabel, mirror };
   const leftRef = useRef(leftHanded);
   leftRef.current = leftHanded;
+  const vocabRef = useRef(vocab);
+  vocabRef.current = vocab;
 
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState(null);
@@ -49,6 +51,7 @@ export default function useLiveCapture({
   const [contribution, setContribution] = useState(null);   // {saved, slug, file, frame_count} | {saved:false, error}
   const [practice, setPractice] = useState(null);           // score for the last capture, when practiceLabel is set
   const [handsVisible, setHandsVisible] = useState(false);
+  const [framing, setFraming] = useState(null);      // one plain hint when the camera framing hurts recognition
   const [serverMs, setServerMs] = useState(null);
   const [backend, setBackend] = useState(null);   // /api/status payload
   const [elapsed, setElapsed] = useState(0);      // seconds since streaming began
@@ -91,6 +94,7 @@ export default function useLiveCapture({
       practice_label: practiceRef.current.label,
       mirror: Boolean(practiceRef.current.mirror),
       left_handed: Boolean(leftRef.current),
+      vocab: vocabRef.current,
     }));
   }, [grabFrame, mode, model]);
 
@@ -144,6 +148,7 @@ export default function useLiveCapture({
         if (r.error) return;
         setLandmarks(r.landmarks ?? null);
         setHandsVisible(Boolean(r.hands_visible));
+        setFraming(r.framing ?? null);
         setServerMs(r.server_ms ?? null);
         if (r.prediction) setPrediction(r.prediction);
         if (r.contribution) setContribution(r.contribution);
@@ -191,7 +196,7 @@ export default function useLiveCapture({
 
   return {
     videoRef, canvasRef, streamRef,
-    status, error, landmarks, prediction, contribution, practice, handsVisible, serverMs, backend, elapsed,
+    status, error, landmarks, prediction, contribution, practice, handsVisible, framing, serverMs, backend, elapsed,
     start, stop, setRecording,
     isLive: status === "streaming",
   };

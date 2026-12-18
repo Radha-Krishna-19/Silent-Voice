@@ -1,97 +1,62 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Mic, Send, Pause, Play, AlertTriangle, Loader2, Box, User } from "lucide-react";
+import { Search, Pause, Play, AlertTriangle, Box, User } from "lucide-react";
 import Nav from "../components/Nav";
 import SignPlayer from "../components/SignPlayer";
 import Hand3D from "../components/Hand3D";
-import { textToSign, fetchVocabulary, IS_LOCAL_BACKEND, SERVER_HINT } from "../lib/api";
+import { signWord, IS_LOCAL_BACKEND, SERVER_HINT } from "../lib/api";
+import { ALL_WORDS, VOCAB_SIZE, pretty } from "../lib/vocabulary";
 import { PageTransition } from "../components/motion";
 
-const EXAMPLES = [
-  "Hello, how are you today?",
-  "I am going to the hospital tomorrow",
-  "My mother is a teacher",
-  "Where is the doctor?",
-];
-
+/*
+ * Learn a sign.
+ *
+ * This page used to take free English text, re-order it into ISL gloss and
+ * play each word. But only the 261 words with real recordings can be signed,
+ * so most sentences came back half-missing. It now lists exactly those words:
+ * pick one and it is replayed from the recording the recogniser was trained on.
+ */
 export default function Reverse() {
-  const [text, setText] = useState("Hello, how are you today?");
+  const [params] = useSearchParams();
+  const initial = ALL_WORDS.includes(params.get("q")) ? params.get("q") : "hello";
+  const [word, setWord] = useState(initial);
+  const [query, setQuery] = useState("");
   const [seq, setSeq] = useState(null);
   const [status, setStatus] = useState("idle"); // idle | loading | ready | error
   const [error, setError] = useState(null);
   const [playing, setPlaying] = useState(true);
   const [current, setCurrent] = useState(0);
-  const [vocab, setVocab] = useState(null);
-  const [listening, setListening] = useState(false);
   const [view, setView] = useState("3d");            // 3d | signer
-  const [cycle, setCycle] = useState(0);             // remounts the 3-D player for each word
-  const recogRef = useRef(null);
-  const [params] = useSearchParams();
+  const [cycle, setCycle] = useState(0);             // remounts the 3-D player for each replay
 
-  useEffect(() => {
-    fetchVocabulary().then((v) => setVocab(v.count)).catch(() => setVocab(null));
-  }, []);
-
-  // The command palette links here with ?q=<word>, so searching for a sign and
-  // pressing enter lands on it already translated.
+  // Landing page and command palette link here with ?q=<word>.
   useEffect(() => {
     const q = params.get("q");
-    if (q) { setText(q); translate(q); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (q && ALL_WORDS.includes(q)) setWord(q);
   }, [params]);
 
-  const onKeyDown = (e) => {
-    if (e.key === "Enter") translate();
-  };
-
-  const translate = async (value) => {
-    const t = (value ?? text).trim();
-    if (!t) return;
+  useEffect(() => {
+    let alive = true;
     setStatus("loading");
     setError(null);
-    try {
-      const data = await textToSign(t);
-      setSeq(data);
-      setCurrent(0);
-      setCycle((c) => c + 1);
-      setPlaying(true);
-      setStatus("ready");
-    } catch (err) {
-      setStatus("error");
-      setError(err?.message ?? "backend unreachable");
-    }
-  };
+    signWord(word)
+      .then((data) => {
+        if (!alive) return;
+        setSeq(data); setCurrent(0); setCycle((c) => c + 1); setPlaying(true); setStatus("ready");
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setStatus("error"); setError(err?.message ?? "backend unreachable");
+      });
+    return () => { alive = false; };
+  }, [word]);
 
-  useEffect(() => {
-    translate("Hello, how are you today?");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ---- speech input (Web Speech API, Chrome/Edge only) --------------------
-  const startListening = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setError("Speech input needs Chrome or Edge — type instead.");
-      return;
-    }
-    const r = new SR();
-    r.lang = "en-IN";
-    r.interimResults = false;
-    r.maxAlternatives = 1;
-    r.onresult = (e) => {
-      const said = e.results[0][0].transcript;
-      setText(said);
-      translate(said);
-    };
-    r.onerror = () => setListening(false);
-    r.onend = () => setListening(false);
-    recogRef.current = r;
-    setListening(true);
-    r.start();
-  };
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase().replace(/\s+/g, "_");
+    return q ? ALL_WORDS.filter((w) => w.includes(q)) : ALL_WORDS;
+  }, [query]);
 
   const playable = seq?.items?.filter((i) => i.available) ?? [];
-  const missing = seq?.items?.filter((i) => !i.available) ?? [];
 
   return (
     <div className="min-h-screen bg-ink text-cream" data-testid="reverse-page">
@@ -100,63 +65,20 @@ export default function Reverse() {
       <main className="pt-24 pb-12 px-6 md:px-12 lg:px-20 max-w-[1500px] mx-auto">
         <div className="micro-caps mb-2">Reverse mode</div>
         <h1 className="font-display text-3xl md:text-5xl tracking-tight leading-[1.08] mb-2">
-          Type or speak. <span className="italic text-copper">Watch it signed back.</span>
+          Pick a word. <span className="italic text-copper">Watch it signed.</span>
         </h1>
         <p className="text-cream/60 max-w-3xl mb-8 leading-relaxed">
-          English is re-ordered into ISL gloss, then each sign is replayed from the{" "}
+          Every one of the {VOCAB_SIZE} words the recogniser knows, replayed from the{" "}
           <span className="text-cream">same landmark recordings the model was trained on</span> —
-          a real signer's hands, not an animated avatar.
-          {vocab !== null && <> Vocabulary: <span className="text-cyan">{vocab} signs</span>.</>}
+          a real signer's hands, not an animated avatar. Learn a word here, then try it on the Live or Practice page.
         </p>
 
-        {/* INPUT */}
-        <div className="glass-card rounded-sm p-2 flex items-center gap-2 mb-3">
-          <button
-            onClick={startListening}
-            data-testid="reverse-mic-btn"
-            className={`focus-ring w-11 h-11 flex items-center justify-center rounded-sm transition-colors ${
-              listening ? "bg-copper text-ink" : "hover:bg-cream/10 text-cream/70"
-            }`}
-            aria-label="Speak"
-            title="Speak (Chrome/Edge)"
-          >
-            <Mic className="w-4 h-4" strokeWidth={1.5} />
-          </button>
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={onKeyDown}
-            data-testid="reverse-input"
-            placeholder="Type an English sentence…"
-            className="flex-1 bg-transparent outline-none text-lg font-display px-2 py-2 text-cream placeholder:text-cream/30"
-            name="sentence"
-          />
-          <button
-            onClick={() => translate()}
-            data-testid="reverse-submit"
-            className="btn-copper focus-ring !py-2.5 !px-5 text-sm"
-          >
-            {status === "loading" ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Sign it <Send className="w-3.5 h-3.5" strokeWidth={2} /></>}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap gap-2 mb-8">
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex}
-              onClick={() => { setText(ex); translate(ex); }}
-              className="focus-ring text-[11px] px-3 py-1.5 border border-cream/15 rounded-sm text-cream/50 hover:text-cream hover:border-cream/35 transition-colors"
-            >
-              {ex}
-            </button>
-          ))}
-        </div>
 
         {status === "error" && (
           <div className="mb-6 rounded-sm border border-copper/40 bg-copper/[0.06] p-4 flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 text-copper mt-0.5 flex-shrink-0" strokeWidth={1.5} />
             <div>
-              <div className="text-sm text-cream/90">Backend unreachable — cannot translate.</div>
+              <div className="text-sm text-cream/90">Backend unreachable — cannot load the sign.</div>
               <div className="text-xs text-cream/50 mt-1">
                 {error} · {IS_LOCAL_BACKEND
                   ? <>start it with <code className="font-mono">cd backend &amp;&amp; python server.py</code></>
@@ -188,17 +110,21 @@ export default function Reverse() {
                     }}
                   />
                 ) : (
-                  <SignPlayer
-                    items={seq.items}
-                    fps={seq.fps}
-                    quant={seq.quant}
-                    playing={playing}
-                    onWordChange={(_, idx) => setCurrent(idx)}
-                  />
+                  // Positioned like Hand3D: an in-flow canvas sat underneath the
+                  // absolute background layer above, so "Whole signer" was blank.
+                  <div className="absolute inset-0">
+                    <SignPlayer
+                      items={seq.items}
+                      fps={seq.fps}
+                      quant={seq.quant}
+                      playing={playing}
+                      onWordChange={(_, idx) => setCurrent(idx)}
+                    />
+                  </div>
                 )
               ) : (
                 <div className="absolute inset-0 flex items-center justify-center text-cream/30 text-sm">
-                  {status === "loading" ? "Translating…" : "Nothing signable yet."}
+                  {status === "loading" ? "Loading sign…" : "Pick a word to see it signed."}
                 </div>
               )}
 
@@ -226,7 +152,7 @@ export default function Reverse() {
                 <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-ink to-transparent pointer-events-none">
                   <div className="micro-caps mb-1">Now signing</div>
                   <div className="font-display text-3xl">
-                    {playable[current].gloss}
+                    {pretty(playable[current].label)}
                   </div>
                   <div className="text-[10px] text-cream/40 mt-1 uppercase tracking-widest">
                     real recording · {playable[current].takes} takes available · {playable[current].hands} hands
@@ -243,77 +169,46 @@ export default function Reverse() {
               </button>
             </div>
 
-            {/* GLOSS STRIP */}
-            {seq?.gloss?.length > 0 && (
-              <div className="mt-4">
-                <div className="micro-caps mb-2">ISL gloss · re-ordered</div>
-                <div className="flex flex-wrap gap-2" data-testid="gloss-strip">
-                  {seq.items.map((it, i) => (
-                    <button
-                      key={`${it.label}-${i}`}
-                      disabled={!it.available}
-                      onClick={() => {
-                        const idx = playable.findIndex((p) => p === it);
-                        if (idx >= 0) { setCurrent(idx); setCycle((c) => c + 1); }
-                      }}
-                      className={`px-3 py-1.5 text-xs uppercase tracking-widest rounded-sm border ${
-                        !it.available
-                          ? "border-copper/40 text-copper/70 line-through cursor-default"
-                          : playable[current]?.label === it.label
-                            ? "border-copper bg-copper text-ink"
-                            : "border-cream/15 text-cream/60 hover:border-cream/40"
-                      }`}
-                    >
-                      {it.gloss}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* SIDEBAR */}
           <aside className="lg:col-span-4 space-y-4">
-            <div className="glass-panel rounded-sm p-5">
-              <div className="micro-caps mb-3">What happened to your sentence</div>
-              <dl className="space-y-2.5 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-cream/50">Signs played</dt>
-                  <dd className="text-cyan">{playable.length}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-cream/50">Not in vocabulary</dt>
-                  <dd className={missing.length || seq?.unmapped?.length ? "text-copper" : "text-cream/70"}>
-                    {missing.length + (seq?.unmapped?.length ?? 0)}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-cream/50">Dropped (no ISL equivalent)</dt>
-                  <dd className="text-cream/70">{seq?.dropped?.length ?? 0}</dd>
-                </div>
-              </dl>
-
-              {seq?.dropped?.length > 0 && (
-                <div className="mt-4 pt-3 border-t border-cream/10">
-                  <div className="text-[10px] uppercase tracking-widest text-cream/40 mb-1.5">Dropped words</div>
-                  <div className="text-xs text-cream/50 leading-relaxed">
-                    {seq.dropped.join(", ")} — ISL has no articles or copula, so these carry no sign.
+            <div className="glass-panel rounded-sm p-5" data-testid="word-picker">
+              <div className="flex items-baseline justify-between mb-3">
+                <div className="micro-caps">Words you can learn</div>
+                <div className="text-[10px] text-cream/40 uppercase tracking-widest">{shown.length} / {VOCAB_SIZE}</div>
+              </div>
+              <label className="flex items-center gap-2 border border-cream/15 rounded-sm px-3 py-2 mb-3 focus-within:border-copper/60">
+                <Search className="w-3.5 h-3.5 text-cream/40" strokeWidth={1.5} />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search a word…"
+                  data-testid="reverse-search"
+                  className="flex-1 bg-transparent outline-none text-sm text-cream placeholder:text-cream/30"
+                />
+              </label>
+              <div className="max-h-[420px] overflow-y-auto pr-1 grid grid-cols-2 gap-1.5">
+                {shown.map((w) => (
+                  <button
+                    key={w}
+                    onClick={() => setWord(w)}
+                    data-testid={`reverse-word-${w}`}
+                    className={`focus-ring text-left px-3 py-2 text-xs uppercase tracking-widest rounded-sm border transition-colors ${
+                      w === word
+                        ? "border-copper bg-copper text-ink"
+                        : "border-cream/10 text-cream/60 hover:border-cream/35 hover:text-cream"
+                    }`}
+                  >
+                    {pretty(w)}
+                  </button>
+                ))}
+                {shown.length === 0 && (
+                  <div className="col-span-2 text-xs text-cream/40 py-4">
+                    Not in the {VOCAB_SIZE}-word vocabulary yet.
                   </div>
-                </div>
-              )}
-
-              {seq?.unmapped?.length > 0 && (
-                <div className="mt-4 pt-3 border-t border-cream/10">
-                  <div className="text-[10px] uppercase tracking-widest text-copper mb-1.5">Outside the vocabulary</div>
-                  <div className="text-xs text-cream/60 leading-relaxed">
-                    {seq.unmapped.join(", ")}
-                  </div>
-                  <div className="text-[11px] text-cream/40 mt-2 leading-relaxed">
-                    These are reported rather than guessed. Fingerspelling would need ISL
-                    manual-alphabet recordings, which this dataset does not contain.
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             <div className="glass-card rounded-sm p-5">

@@ -42,7 +42,7 @@ if (!bundlePath) {
 
 const ROUTES = [
   "/", "/home", "/live", "/reverse", "/practice", "/contribute",
-  "/transcripts", "/research", "/rubric", "/settings", "/about",
+  "/transcripts", "/research", "/rubric", "/settings", "/about", "/team",
 ];
 
 // What each route must actually put on the page. An empty <div id="root"> is a
@@ -59,6 +59,7 @@ const EXPECT = {
   "/rubric": ["rubric-page"],
   "/settings": ["settings-page"],
   "/about": ["about-page"],
+  "/team": ["team-page"],
 };
 
 const bundle = readFileSync(bundlePath, "utf8");

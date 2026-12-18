@@ -28,6 +28,14 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --legacy-peer-deps
+      # Point the site at the hosted backend (Hugging Face Space) when the repo
+      # variable BACKEND_URL is set (Settings > Secrets and variables > Actions >
+      # Variables), e.g. https://<user>-silent-voice.hf.space  (no trailing slash).
+      - name: Backend URL
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          if [ -n "$BACKEND_URL" ]; then echo "REACT_APP_BACKEND_URL=$BACKEND_URL" >> "$GITHUB_ENV"; fi
       - name: Build
         working-directory: frontend
         # PUBLIC_URL is set here, not in package.json's "homepage", so the

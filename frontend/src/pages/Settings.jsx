@@ -74,12 +74,12 @@ export default function Settings() {
             <Section title="Recognition">
               <Choice
                 label="Model"
-                hint="The CNN was retrained on position-normalised data and is the one to use live. The BiLSTM is the original research model; through the live position normalisation it scores only 61.7% on test clips until it is retrained."
+                hint="Both models were retrained on position-normalised data, the same normalisation the live camera uses. The CNN is more accurate and faster, so it is the default."
                 value={s.model}
                 onChange={(v) => update({ model: v })}
                 options={[
                   { value: "cnn", label: "1D CNN", meta: "95.95% · 0.74 ms" },
-                  { value: "bilstm", label: "BiLSTM", meta: "61.7% live path · 4.12 ms" },
+                  { value: "bilstm", label: "BiLSTM", meta: "91.74% · 4.12 ms" },
                 ]}
               />
               <Slider

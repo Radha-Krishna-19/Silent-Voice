@@ -25,6 +25,23 @@ MOCK_VOCAB = [
     "MY NAME IS", "HOW ARE YOU", "I LOVE YOU",
 ]
 
+# "Everyday words" mode. A new signer's webcam looks different from the studio
+# recordings the model learned from, and choosing among all 261 words lets similar
+# signs get confused. Restricting the answer to a short list the user actually
+# needs makes live use far more reliable. The list is ml/scripts/classes_isl20.txt
+# (every word is in the model's label set); override it with models/focused_vocab.json.
+FOCUSED_WORDS = [
+    "hello", "good_morning", "thank_you", "i", "you", "family", "father", "mother",
+    "friend", "student", "teacher", "doctor", "hospital", "medicine", "sick",
+    "time", "today", "tomorrow", "yesterday", "book",
+]
+try:
+    _custom = json.loads((MODELS_DIR / "focused_vocab.json").read_text())
+    if isinstance(_custom, list) and _custom:
+        FOCUSED_WORDS = [str(w) for w in _custom]
+except (OSError, ValueError):
+    pass
+
 # Architectures the server can serve. Must match ml/scripts/models.py build().
 ARCHS = ("bilstm", "cnn", "transformer")
 DEFAULT_ARCH = "cnn"          # best model: 94.55% test vs BiLSTM 91.74%
@@ -97,9 +114,27 @@ def load_models() -> None:
 
     import sys
     sys.path.insert(0, str(Path(__file__).parent.parent / "ml" / "scripts"))
+    # bilstm.pt predates commit 23523f8 ("Fix webcam detection: canonical
+    # pose..."), which changed how pose landmarks are normalised
+    # (ml/scripts/preprocess.py's canonicalize_pose) and retrained cnn.pt
+    # against the new pipeline but not bilstm.pt. Serving bilstm with
+    # today's normalisation feeds it inputs shaped nothing like what it was
+    # trained on -> near-random, near-zero-confidence predictions that look
+    # like "nothing is being recognised". Skip it until it is retrained
+    # (ml/run_pipeline.py or retrain_with_contributions.py) against the
+    # current preprocessing; the CNN stays the one real-time model.
+    # 2026-11-27: bilstm.pt has now been retrained on canonical-pose data
+    # (91.74% on the 642 held-out clips, the same as before the pipeline
+    # change), so nothing is stale. Add a name here if a checkpoint is ever
+    # left behind by a preprocessing change again.
+    STALE_ARCHS: set = set()
     for name in ARCHS:
         ckpt = MODELS_DIR / f"{name}.pt"
         if not ckpt.exists():
+            continue
+        if name in STALE_ARCHS:
+            logger.warning("%s skipped: stale checkpoint predates the canonical-pose "
+                            "preprocessing fix, needs a retrain before being served", ckpt)
             continue
         try:
             if use_torch:
@@ -137,7 +172,29 @@ def _forward(model, x):
     return npmodels.softmax(model(x))[0]
 
 
-def predict(landmarks, model_name: str = DEFAULT_ARCH) -> dict:
+def restrict(probs, labels, allowed):
+    """Keep only the allowed words and renormalise, so confidences still sum to 1.
+
+    Returns the probabilities unchanged if no allowed word is in the label set,
+    rather than answering with nothing.
+    """
+    import numpy as np
+    if not allowed:
+        return probs
+    keep = np.isin(np.asarray(labels), list(allowed))
+    if not keep.any():
+        return probs
+    out = np.where(keep, probs, 0.0)
+    total = out.sum()
+    if total > 0:
+        return out / total
+    # The model is so sure of a word outside the list that every allowed word
+    # rounded to zero. Never answer outside the list: spread evenly over it, which
+    # the app shows as an unsure guess.
+    return keep / keep.sum()
+
+
+def predict(landmarks, model_name: str = DEFAULT_ARCH, allowed=None) -> dict:
     t0 = time.perf_counter()
     # Fall back to any loaded model rather than silently going mock just
     # because the caller asked for an architecture that was not trained.
@@ -156,8 +213,9 @@ def predict(landmarks, model_name: str = DEFAULT_ARCH) -> dict:
             if mean is not None:
                 x = (x - mean) / (std + 1e-6)
             probs = _forward(model, x.astype("float32"))
-            order = np.argsort(-probs)[:3]
             labels = meta.get("labels") or _state["labels"]
+            probs = restrict(probs, labels, allowed)
+            order = np.argsort(-probs)[:3]
             alts = [{"label": labels[i], "confidence": float(probs[i])} for i in order]
             return {
                 "label": alts[0]["label"],
@@ -165,30 +223,21 @@ def predict(landmarks, model_name: str = DEFAULT_ARCH) -> dict:
                 "alternatives": alts[1:],
                 "model": model_name,
                 "latency_ms": (time.perf_counter() - t0) * 1000,
+                "vocabulary": "focused" if allowed else "all",
                 "mock": False,
             }
         except Exception as exc:
             logger.warning("real inference failed, falling through to mock: %s", exc)
 
-    seed = len(landmarks) if landmarks else random.randint(0, 999)
-    random.seed(seed)
-    pick = random.sample(MOCK_VOCAB, k=3)
-    conf = round(random.uniform(0.55, 0.95), 3)
-    return {
-        "label": pick[0],
-        "confidence": conf,
-        "alternatives": [
-            {"label": pick[1], "confidence": round(conf - 0.1, 3)},
-            {"label": pick[2], "confidence": round(conf - 0.2, 3)},
-        ],
-        "model": model_name,
-        "latency_ms": (time.perf_counter() - t0) * 1000,
-        "mock": True,
-    }
+    # No real model (or inference failed): return nothing. This used to return
+    # three RANDOM words from a hard-coded list with a random 55-95%
+    # confidence, which on screen looked exactly like a real recognition.
+    return None
 
 
 def status() -> dict:
     st = {f"{a}_loaded": _state[a] is not None for a in ARCHS}
+    st["focused_words"] = list(FOCUSED_WORDS)
     st.update({
         # `models` is the authoritative list of servable architectures. The
         # per-arch *_loaded flags are kept for backwards compatibility, but

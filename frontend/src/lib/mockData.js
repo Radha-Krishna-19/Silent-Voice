@@ -88,15 +88,15 @@ export const FEATURE_CARDS = [
     icon: "Radio",
   },
   {
-    kicker: "Reply in sign",
-    title: "Type or speak. It signs back.",
-    body: "English is re-ordered into ISL gloss, then replayed from the same recordings the model was trained on. Words outside the vocabulary are reported, never guessed.",
+    kicker: "Learn a sign",
+    title: "Pick a word. Watch it signed.",
+    body: "Any of the 261 words, replayed from the same recordings the model was trained on — as 3D hands or the whole signer.",
     icon: "MessageSquare",
   },
   {
     kicker: "Two models, measured",
     title: "The smaller one won.",
-    body: "BiLSTM and 1D CNN trained on identical splits. The CNN reached 94.55% against 91.74% — with 3.6x fewer parameters and 5.6x lower latency.",
+    body: "BiLSTM and 1D CNN trained on identical splits. The CNN reached 95.95% against 91.74% — with 3.6x fewer parameters and 5.6x lower latency.",
     icon: "Sparkles",
   },
 ];

@@ -13,7 +13,7 @@
  * measured.
  */
 import { Fragment, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowRight, Loader2, ShieldCheck, User, KeyRound, AlertCircle, Sparkles,
@@ -347,6 +347,11 @@ export default function Gate() {
                       </>
                     )}
                   </span>
+                </div>
+                <div className="mt-5 text-[11px] text-cream/40">
+                  <Link to="/team" data-testid="gate-team-link" className="underline hover:text-cream focus-ring rounded-sm">
+                    Meet the team
+                  </Link>
                 </div>
               </div>
             </Reveal>

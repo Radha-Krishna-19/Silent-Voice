@@ -3,6 +3,7 @@
     cd ml
     python scripts/retrain_canonical.py                 # CNN, 60 epochs (~5 min CPU)
     python scripts/retrain_canonical.py --models cnn bilstm   # BiLSTM adds ~30 min
+    python scripts/retrain_canonical.py --models transformer  # third model, ~30-40 min
 
 Why: the shipped models were trained on raw pose, where INCLUDE signers stand far
 from the camera. The server now moves every live signer to that same position
@@ -37,7 +38,7 @@ def log(m):
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", nargs="+", default=["cnn"], choices=["cnn", "bilstm"])
+    ap.add_argument("--models", nargs="+", default=["cnn"], choices=["cnn", "bilstm", "transformer"])
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--lr", type=float, default=1e-3)

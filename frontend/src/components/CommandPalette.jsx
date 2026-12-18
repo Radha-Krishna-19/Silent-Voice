@@ -14,7 +14,7 @@ import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, Video, Hand, Dumbbell, FileText, SlidersHorizontal,
-  Info, BarChart3, ClipboardList, LogOut, CornerDownLeft,
+  Info, BarChart3, ClipboardList, LogOut, CornerDownLeft, Users,
 } from "lucide-react";
 import { ALL_WORDS, DOMAIN_PACKS, pretty } from "../lib/vocabulary";
 import { signOut } from "../lib/auth";
@@ -29,6 +29,7 @@ const PAGES = [
   { label: "Review 2 rubric", hint: "12 slides, 50 marks", to: "/rubric", icon: ClipboardList },
   { label: "Settings", hint: "Model, voice, motion", to: "/settings", icon: SlidersHorizontal },
   { label: "About", hint: "How it works", to: "/about", icon: Info },
+  { label: "Team", hint: "Members, photos, contact", to: "/team", icon: Users },
 ];
 
 // Which pack a word belongs to, so results can say where it came from.

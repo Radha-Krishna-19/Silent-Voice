@@ -31,9 +31,14 @@ from dataset import LandmarkDataset, load_stats
 from models import build, param_count
 
 MODEL_DIR = Path("models")
+# --served: score the checkpoints the app actually serves (backend/models/),
+# each with the normalisation statistics stored inside its own checkpoint.
+# Since the canonical-pose retrain those differ per model, so one shared
+# preproc_stats.json would mis-score whichever model it doesn't belong to.
+SERVED_DIR = Path("../backend/models")
 LOG_DIR = Path("logs")
 ARCHS = ["bilstm", "cnn", "transformer"]
-PRETTY = {"bilstm": "BiLSTM", "cnn": "1D-CNN (baseline)", "transformer": "Transformer"}
+PRETTY = {"bilstm": "BiLSTM", "cnn": "1D CNN", "transformer": "Transformer"}
 
 
 def plot_confusion(cm: np.ndarray, labels: list[str], arch: str, out: Path) -> None:
@@ -72,6 +77,14 @@ def plot_confusion(cm: np.ndarray, labels: list[str], arch: str, out: Path) -> N
 
 
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--served", action="store_true",
+                    help="evaluate backend/models/*.pt (what the live app runs)")
+    args = ap.parse_args()
+    global MODEL_DIR
+    if args.served:
+        MODEL_DIR = SERVED_DIR
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     LOG_DIR.mkdir(exist_ok=True)
 
@@ -97,6 +110,13 @@ def main() -> None:
             continue
 
         state = torch.load(ckpt_path, map_location=device, weights_only=False)
+        if isinstance(state, dict) and state.get("mean") is not None:
+            dl = DataLoader(LandmarkDataset([], label_list=label_list, augment=False,
+                                            mean=np.asarray(state["mean"], "float32"),
+                                            std=np.asarray(state["std"], "float32"), paths=test_p),
+                            batch_size=1, shuffle=False)
+        else:
+            dl = DataLoader(ds, batch_size=1, shuffle=False)
         model = build(arch, num_classes=len(label_list)).to(device)
         model.load_state_dict(state["model"])
         model.eval()

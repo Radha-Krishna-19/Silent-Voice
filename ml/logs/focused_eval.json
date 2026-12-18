@@ -1,0 +1,33 @@
+{
+  "test_clips_of_the_20_words": 54,
+  "all_261_words": {
+    "top1": 0.9629629629629629,
+    "top3": 1.0
+  },
+  "everyday_20_words": {
+    "top1": 1.0,
+    "top3": 1.0
+  },
+  "words": [
+    "book",
+    "doctor",
+    "family",
+    "father",
+    "friend",
+    "good_morning",
+    "hello",
+    "hospital",
+    "i",
+    "medicine",
+    "mother",
+    "sick",
+    "student",
+    "teacher",
+    "thank_you",
+    "time",
+    "today",
+    "tomorrow",
+    "yesterday",
+    "you"
+  ]
+}

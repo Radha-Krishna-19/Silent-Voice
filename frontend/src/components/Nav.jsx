@@ -3,7 +3,7 @@ import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Radio, MessageSquare, GraduationCap, ScrollText, Settings2, Info,
-  FlaskConical, ClipboardList, LogOut, UserRound, Command, Database,
+  FlaskConical, ClipboardList, LogOut, UserRound, Command, Database, Users,
 } from "lucide-react";
 import { useAuth, signOut } from "../lib/auth";
 import { Magnetic } from "./motion";
@@ -18,6 +18,7 @@ const items = [
   { to: "/rubric", label: "Rubric", icon: ClipboardList, testId: "nav-rubric" },
   { to: "/settings", label: "Settings", icon: Settings2, testId: "nav-settings" },
   { to: "/about", label: "About", icon: Info, testId: "nav-about" },
+  { to: "/team", label: "Team", icon: Users, testId: "nav-team" },
 ];
 
 export const Nav = ({ transparent = false }) => {

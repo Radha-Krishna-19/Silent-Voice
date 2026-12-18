@@ -92,7 +92,7 @@ export function download(filename, text) {
 /* ----------------------------- settings ----------------------------- */
 
 export const DEFAULT_SETTINGS = {
-  model: "cnn",            // the measured winner: 94.55% vs 91.74%
+  model: "cnn",            // the measured winner: 95.95% vs 91.74%
   speakCaptions: true,
   speechRate: 1.0,
   voiceURI: null,

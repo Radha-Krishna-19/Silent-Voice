@@ -171,11 +171,20 @@ def text_to_gloss(text: str) -> dict:
     }
 
 
-def build_sequence(text: str) -> dict:
-    """Full reverse-translation payload: gloss + the frames needed to play it."""
+def build_sequence(text: str, labels: list | None = None) -> dict:
+    """Full reverse-translation payload: gloss + the frames needed to play it.
+
+    `labels` plays exact vocabulary labels and skips the English parsing. The
+    Reverse page uses it to sign one chosen word; parsing a label like
+    "race_(ethnicity)" as English would drop it.
+    """
     bank = load_bank()
     words = bank.get("words", {})
-    g = text_to_gloss(text)
+    if labels:
+        g = {"gloss": [l.upper() for l in labels], "labels": list(labels),
+             "unmapped": [], "dropped_function_words": []}
+    else:
+        g = text_to_gloss(text)
 
     items = []
     for label in g["labels"]:

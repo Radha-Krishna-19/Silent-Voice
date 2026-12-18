@@ -28,6 +28,8 @@ const CYAN = "#6EE7F2";
 const COPPER = "#C97B4A";
 const CREAM = "#F2ECE0";
 
+const fallbackBody = (items) => items.some((it) => it.frames?.some((f) => f.p));
+
 export default function SignPlayer({
   items = [],
   fps = 12,
@@ -100,9 +102,19 @@ export default function SignPlayer({
     const pad = focus === "hands" ? 0.16 : 0.22;
     const padX = (x1 - x0) * pad;
     const padY = (y1 - y0) * (focus === "hands" ? pad : 0.12);
-    return { x0: x0 - padX, x1: x1 + padX, y0: y0 - padY, y1: y1 + padY };
+    let box = { x0: x0 - padX, x1: x1 + padX, y0: y0 - padY, y1: y1 + padY };
+    // Whole-signer view: never zoom tighter than roughly head-to-waist. Short
+    // clips with little arm movement gave a tiny box, so the figure was cropped
+    // and the joints were drawn as huge blobs.
+    if (focus !== "hands" && fallbackBody(playable)) {
+      const minW = 0.32 * quant, minH = 0.42 * quant;
+      const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+      const w = Math.max(box.x1 - box.x0, minW), hgt = Math.max(box.y1 - box.y0, minH);
+      box = { x0: cx - w / 2, x1: cx + w / 2, y0: cy - hgt / 2, y1: cy + hgt / 2 };
+    }
+    return box;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, focus]);
+  }, [items, focus, quant]);
 
   const onWordChangeRef = useRef(onWordChange);
   onWordChangeRef.current = onWordChange;

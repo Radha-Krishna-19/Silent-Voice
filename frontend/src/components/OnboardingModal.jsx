@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
-import { Camera, ShieldCheck, LayoutGrid, X } from "lucide-react";
-import { DOMAIN_PACKS } from "../lib/mockData";
+import { useNavigate } from "react-router-dom";
+import { Camera, ShieldCheck, X } from "lucide-react";
+
+// Two steps, then straight to the Live page. There used to be a third,
+// "Pick a domain pack", but the choice was never saved or used: the model
+// always recognises all 261 words, so the step only pretended to configure it.
 
 export const OnboardingModal = ({ open, onClose }) => {
   const [step, setStep] = useState(0);
-  const [pack, setPack] = useState("everyday");
+  const navigate = useNavigate();
 
   // Escape closes it, so it can never trap the page.
   useEffect(() => {
@@ -29,14 +33,7 @@ export const OnboardingModal = ({ open, onClose }) => {
       kicker: "Step 02",
       title: "How this stays private",
       body: "The server runs locally; nothing is sent to the internet. Only on the Contribute page, and only when you press record or upload, is a video saved to that computer so it can be added to the training data. You can stop the camera at any time and delete saved transcripts.",
-      cta: "Continue",
-    },
-    {
-      icon: LayoutGrid,
-      kicker: "Step 03",
-      title: "Pick a domain pack",
-      body: "Choose the vocabulary that matches your situation. You can switch at any time.",
-      cta: "Enter Silent Voice",
+      cta: "Start camera",
     },
   ];
 
@@ -71,28 +68,6 @@ export const OnboardingModal = ({ open, onClose }) => {
 
         <p className="text-cream/70 leading-relaxed mb-5 shrink-0">{current.body}</p>
 
-        {isLast && (
-          <div className="grid grid-cols-1 gap-2 mb-5 flex-1 min-h-0 overflow-y-auto pr-1" data-testid="onboarding-pack-grid">
-            {DOMAIN_PACKS.map((p) => (
-              <button
-                key={p.id}
-                data-testid={`onboarding-pack-${p.id}`}
-                onClick={() => setPack(p.id)}
-                className={`focus-ring text-left px-4 py-2.5 rounded-sm border transition-colors ${
-                  pack === p.id
-                    ? "border-copper bg-copper/5"
-                    : "border-cream/10 hover:border-cream/30"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">{p.name}</span>
-                  <span className="text-xs text-cream/50">{p.count} signs</span>
-                </div>
-                <div className="text-xs text-cream/50 mt-1">{p.description}</div>
-              </button>
-            ))}
-          </div>
-        )}
 
         <div className="flex items-center justify-between shrink-0 pt-2">
           <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -117,7 +92,11 @@ export const OnboardingModal = ({ open, onClose }) => {
             )}
             <button
               data-testid="onboarding-next"
-              onClick={() => (isLast ? onClose() : setStep(step + 1))}
+              onClick={() => {
+                if (!isLast) return setStep(step + 1);
+                onClose();
+                navigate("/live");
+              }}
               className="btn-copper text-sm focus-ring"
             >
               {current.cta}
