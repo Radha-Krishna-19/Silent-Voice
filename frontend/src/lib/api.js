@@ -1,4 +1,5 @@
 import axios from "axios";
+import * as offline from "./offline";
 
 /**
  * Every function here maps to an endpoint that actually exists in
@@ -36,6 +37,20 @@ export const SERVER_HINT = IS_LOCAL_BACKEND
 export const api = axios.create({ baseURL: API, timeout: 60000 });
 
 /**
+ * Where answers come from. The static build (GitHub Pages) sets REACT_APP_STATIC=1
+ * and never asks a server: recognition, sentences, word order and practice scoring
+ * all run in the browser (lib/browserModel.js, lib/offline.js). Otherwise the
+ * server is asked once; if it does not answer within 2.5 s the browser takes over.
+ */
+export const STATIC_BUILD = process.env.REACT_APP_STATIC === "1";
+let serverP = null;
+export function serverAvailable() {
+  if (STATIC_BUILD) return Promise.resolve(false);
+  return (serverP ||= api.get("/status", { timeout: 2500 }).then(() => true, () => false));
+}
+const viaServer = async (serverCall, browserCall) => ((await serverAvailable()) ? serverCall() : browserCall());
+
+/**
  * WebSocket URL for /ws/frame — derived from REACT_APP_BACKEND_URL so a
  * deployed build (https://) automatically gets wss:// rather than ws://.
  */
@@ -57,14 +72,16 @@ export function wsFrameUrl() {
 
 /** Which checkpoints are loaded, and the label vocabulary they were trained on. */
 export async function fetchStatus() {
-  const { data } = await api.get("/status");
-  return data;
+  return viaServer(async () => (await api.get("/status")).data, async () => {
+    const { BrowserCNN } = await import("./browserModel");
+    const m = await BrowserCNN.load();
+    return { models: ["cnn"], backend: "browser", labels_loaded: true, num_labels: m.labels.length, vocabulary: m.labels, test_acc: m.testAcc };
+  });
 }
 
 /** Ordered recognized-word stream -> one fluent English sentence. */
 export async function formSentence(words) {
-  const { data } = await api.post("/sentence", { words });
-  return data;
+  return viaServer(async () => (await api.post("/sentence", { words })).data, async () => offline.sentence(words));
 }
 
 // --------------------------------------------------------------------------- //
@@ -73,26 +90,26 @@ export async function formSentence(words) {
 
 /** English sentence -> ISL gloss + the skeleton frames needed to play it. */
 export async function textToSign(text) {
-  const { data } = await api.post("/text-to-sign", { text });
-  return data;
+  return viaServer(async () => (await api.post("/text-to-sign", { text })).data, () => offline.buildSequence(text));
 }
 
 /** Gloss ordering only, without animation frames. */
 /** Sign one vocabulary word exactly (no English parsing). */
 export async function signWord(label) {
-  const { data } = await api.post("/text-to-sign", { text: label, labels: [label] });
-  return data;
+  return viaServer(async () => (await api.post("/text-to-sign", { text: label, labels: [label] })).data,
+    () => offline.buildSequence(label, [label]));
 }
 
 export async function textToGloss(text) {
-  const { data } = await api.post("/text-to-gloss", { text });
-  return data;
+  return viaServer(async () => (await api.post("/text-to-gloss", { text })).data, () => offline.textToGloss(text));
 }
 
 /** Every word the system can sign back. */
 export async function fetchVocabulary() {
-  const { data } = await api.get("/vocabulary");
-  return data;
+  return viaServer(async () => (await api.get("/vocabulary")).data, async () => {
+    const words = await offline.vocabulary();
+    return { count: words.length, words };
+  });
 }
 
 // --------------------------------------------------------------------------- //
@@ -101,14 +118,16 @@ export async function fetchVocabulary() {
 
 /** Score the last captured attempt (or an explicit window) against `label`. */
 export async function scorePractice(label, { window: win = null, mirror = false } = {}) {
-  const { data } = await api.post("/practice/score", { label, window: win, mirror });
-  return data;
+  return viaServer(async () => (await api.post("/practice/score", { label, window: win, mirror })).data,
+    () => offline.scorePractice(label, win, { mirror }));
 }
 
 /** Words that have a reference recording and can therefore be practised. */
 export async function fetchPracticeWords() {
-  const { data } = await api.get("/practice/words");
-  return data;
+  return viaServer(async () => (await api.get("/practice/words")).data, async () => {
+    const R = await offline.loadRefs();
+    return { available: true, count: R.labels.length, words: R.labels };
+  });
 }
 
 // --------------------------------------------------------------------------- //
@@ -117,8 +136,10 @@ export async function fetchPracticeWords() {
 
 /** Measured model comparison, read from ml/logs/comparison.json on each request. */
 export async function fetchComparison() {
-  const { data } = await api.get("/comparison");
-  return data;
+  return viaServer(async () => (await api.get("/comparison")).data, async () => {
+    const d = await offline.loadComparison();
+    return { ...d, available: Boolean(d.models), confusion: {} };
+  });
 }
 
 // --------------------------------------------------------------------------- //
@@ -159,8 +180,11 @@ export async function startRetrain({ models = ["cnn"], epochs = 40 } = {}) {
 
 /** 3-D hand landmarks of a word's reference clip (Practice page). */
 export async function fetchPracticeReference(label) {
-  const { data } = await api.get(`/practice/reference/${encodeURIComponent(label)}`, {
+  return viaServer(async () => (await api.get(`/practice/reference/${encodeURIComponent(label)}`, {
     validateStatus: (s) => s < 500,
+  })).data, async () => {
+    const ref = await offline.reference(label);
+    if (!ref) return { available: false, error: `no reference for '${label}'` };
+    return { available: true, label, frames: ref.map((f) => Array.from(f.subarray(0, 126), (v) => Math.round(v * 1e4) / 1e4)), aspect: 16 / 9, fps: 24 };
   });
-  return data;
 }

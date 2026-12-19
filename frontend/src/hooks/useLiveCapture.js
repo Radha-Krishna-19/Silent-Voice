@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { wsFrameUrl, fetchStatus, SERVER_HINT } from "../lib/api";
+import { wsFrameUrl, fetchStatus, SERVER_HINT, serverAvailable } from "../lib/api";
+import { loadEngines, BrowserSession } from "../lib/browserLive";
 
 /**
  * Drives the real ISL→English loop on /live.
@@ -27,6 +28,7 @@ const CAPTURE_W = 640;
 
 export default function useLiveCapture({
   model = null, mode = "continuous", contributeLabel = null, practiceLabel = null, mirror = false, leftHanded = false, vocab = "all",
+  allowed = null,       // browser mode: restrict to these labels (the server uses `vocab`)
 } = {}) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -55,6 +57,12 @@ export default function useLiveCapture({
   const [serverMs, setServerMs] = useState(null);
   const [backend, setBackend] = useState(null);   // /api/status payload
   const [elapsed, setElapsed] = useState(0);      // seconds since streaming began
+  const [engine, setEngine] = useState(null);     // "server" | "browser"
+  const [loading, setLoading] = useState(null);   // what is loading, in browser mode
+  const sessionRef = useRef(null);
+  const [seg, setSeg] = useState({ active: false, frames: 0 });   // sign currently being captured
+  const allowedRef = useRef(allowed);
+  allowedRef.current = allowed;
 
   // ---- single source of truth for the session clock -----------------------
   useEffect(() => {
@@ -77,6 +85,37 @@ export default function useLiveCapture({
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
   }, []);
+
+  const handle = useCallback((r) => {
+    if (!r || r.error) return;
+    setLandmarks(r.landmarks ?? null);
+    setHandsVisible(Boolean(r.hands_visible));
+    setFraming(r.framing ?? null);
+    setServerMs(r.server_ms ?? null);
+    setSeg({ active: Boolean(r.segmenting || r.recording), frames: r.recorded_frames || 0 });
+    if (r.prediction) setPrediction({ ...r.prediction, receivedAt: Date.now() });
+    if (r.contribution) setContribution(r.contribution);
+    if (r.practice) setPractice({ ...r.practice, receivedAt: Date.now() });
+  }, []);
+
+  // browser mode: same messages, produced locally from the current video frame
+  const browserTick = useCallback(async () => {
+    if (inFlight.current || !sessionRef.current) return;
+    const video = videoRef.current;
+    if (!video || video.readyState < 2) return;
+    inFlight.current = true;
+    try {
+      handle(await sessionRef.current.step(video, {
+        record: recordRef.current, mode,
+        practice_label: practiceRef.current.label, mirror: Boolean(practiceRef.current.mirror),
+        left_handed: Boolean(leftRef.current), allowed: allowedRef.current,
+      }));
+    } catch (e) {
+      setError(String(e?.message || e));
+    } finally {
+      inFlight.current = false;
+    }
+  }, [handle, mode]);
 
   const tick = useCallback(() => {
     // Drop the frame rather than queue it — a backlog would make captions lag
@@ -117,6 +156,24 @@ export default function useLiveCapture({
       return;
     }
 
+    if (!(await serverAvailable())) {
+      // No server (the static site, or it is not running): recognise in the browser.
+      try {
+        const engines = await loadEngines(setLoading);
+        sessionRef.current = new BrowserSession(engines);
+        setBackend({ models: ["cnn"], backend: "browser", num_labels: engines.cnn.labels.length, vocabulary: engines.cnn.labels });
+        setEngine("browser");
+        setLoading(null);
+        setStatus("streaming");
+        timerRef.current = setInterval(browserTick, Math.round(1000 / 15));
+      } catch (e) {
+        setLoading(null);
+        setStatus("error");
+        setError(`could not load the recogniser in this browser: ${e?.message || e}`);
+      }
+      return;
+    }
+    setEngine("server");
     try {
       const st = await fetchStatus();
       setBackend(st);
@@ -146,14 +203,7 @@ export default function useLiveCapture({
           return;
         }
         if (r.error) return;
-        setLandmarks(r.landmarks ?? null);
-        setHandsVisible(Boolean(r.hands_visible));
-        setFraming(r.framing ?? null);
-        setServerMs(r.server_ms ?? null);
-        if (r.prediction) setPrediction(r.prediction);
-        if (r.contribution) setContribution(r.contribution);
-        // wrap so two identical results still trigger an update
-        if (r.practice) setPractice({ ...r.practice, receivedAt: Date.now() });
+        handle(r);
         setStatus((s) => (s === "offline" ? "streaming" : s));
       };
 
@@ -170,13 +220,14 @@ export default function useLiveCapture({
         timerRef.current = null;
       };
     });
-  }, [tick]);
+  }, [tick, browserTick, handle]);
 
   const stop = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     wsRef.current?.close();
     wsRef.current = null;
+    sessionRef.current = null;
     inFlight.current = false;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
@@ -196,7 +247,7 @@ export default function useLiveCapture({
 
   return {
     videoRef, canvasRef, streamRef,
-    status, error, landmarks, prediction, contribution, practice, handsVisible, framing, serverMs, backend, elapsed,
+    status, error, landmarks, prediction, contribution, practice, handsVisible, framing, serverMs, backend, elapsed, engine, loading, seg,
     start, stop, setRecording,
     isLive: status === "streaming",
   };

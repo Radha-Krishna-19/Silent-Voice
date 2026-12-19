@@ -11,9 +11,14 @@
     "test:trail": "node scripts/trailcheck.mjs",
     "test:classes": "node scripts/classcheck.mjs",
     "test:hand3d": "node scripts/hand3dcheck.mjs",
-    "test:nav": "node scripts/navcheck.mjs"
+    "test:nav": "node scripts/navcheck.mjs",
+    "copy-mediapipe": "node scripts/copy-mediapipe.mjs",
+    "prestart": "npm run copy-mediapipe",
+    "prebuild": "npm run copy-mediapipe",
+    "test:parity": "node scripts/parity-browser-model.mjs && node scripts/parity-offline.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.21",
     "@radix-ui/react-accordion": "^1.2.1",
     "@radix-ui/react-alert-dialog": "^1.1.2",
     "@radix-ui/react-aspect-ratio": "^1.1.0",

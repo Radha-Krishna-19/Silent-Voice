@@ -41,13 +41,15 @@ jobs:
         # PUBLIC_URL is set here, not in package.json's "homepage", so the
         # Docker/nginx build (which serves from "/") is unaffected — only
         # this Pages build is rooted at the "/Silent-Voice" subpath.
-        # GitHub Pages serves static files only, so the Python backend is not
-        # deployed with it: the pages load and render, and features that need
-        # the server (recognition, accounts, practice) say so. Run run.ps1
-        # locally for the full app.
+        # GitHub Pages serves static files only, so this build runs everything in
+        # the browser (REACT_APP_STATIC=1): MediaPipe + the CNN for recognition,
+        # and the rule-based sentence, word-order and practice code. No server.
         env:
           PUBLIC_URL: /Silent-Voice
-        run: npm run build
+          REACT_APP_STATIC: "1"
+        run: |
+          npm run build
+          cp build/index.html build/404.html   # deep links such as /learn/hello
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

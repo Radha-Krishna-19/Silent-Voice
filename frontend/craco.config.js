@@ -60,6 +60,9 @@ module.exports = {
           "**/public/**",
         ],
       };
+      // @mediapipe/tasks-vision ships without its .map file; the warning is harmless
+      // but CI=true (GitHub Actions) turns warnings into a failed build.
+      webpackConfig.ignoreWarnings = [...(webpackConfig.ignoreWarnings || []), /Failed to parse source map/];
       return webpackConfig;
     },
   },

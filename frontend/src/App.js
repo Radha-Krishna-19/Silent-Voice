@@ -19,6 +19,7 @@ import Rubric from "./pages/Rubric";
 import { needsGate } from "./lib/auth";
 import { useEffect } from "react";
 import { useReducedMotionPref } from "./components/motion/preference";
+import AppV2 from "./v2/AppV2";
 
 /**
  * Everything past the gate requires a decision — signed in, or explicitly a
@@ -61,7 +62,7 @@ function AnimatedRoutes() {
   );
 }
 
-function App() {
+function AppClassic() {
   // Mirror the motion setting onto <html> so the CSS in index.css follows the
   // same decision as the framer-motion components.
   const reduced = useReducedMotionPref();
@@ -83,4 +84,7 @@ function App() {
   );
 }
 
+// The redesigned app (src/v2) is the default. REACT_APP_UI=classic brings back the original
+// interface, including the local-only Contribute / Retrain pages.
+const App = process.env.REACT_APP_UI === "classic" ? AppClassic : AppV2;
 export default App;

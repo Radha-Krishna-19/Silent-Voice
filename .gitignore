@@ -130,3 +130,5 @@ backend/models/sign_bank.json
 
 # Local account database — user data, never committed.
 backend/data/
+
+_claude_backup/
