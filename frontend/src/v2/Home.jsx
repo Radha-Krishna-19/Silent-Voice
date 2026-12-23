@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import VocabularyWall from "../components/VocabularyWall";
+import Signer from "../components/Signer";
 import Hand3D from "../components/Hand3D";
 import { Marquee } from "../components/motion/advanced";
 import { ALL_WORDS } from "../lib/vocabulary";
@@ -17,6 +17,7 @@ const STEPS = [
 export default function Home() {
   const [word, setWord] = useState("hello");
   const [ref, setRef] = useState(null);
+  const onWord = useCallback((w) => setWord(w), []);
   useEffect(() => {
     let live = true;
     fetchPracticeReference(word).then((r) => { if (live && r?.available) setRef(r); }).catch(() => {});
@@ -26,7 +27,7 @@ export default function Home() {
   return (
     <>
       <section className="sv-h3">
-        <div className="sv-h3-wall" aria-hidden="true"><VocabularyWall className="absolute inset-0" columns={2} onWord={(w) => w && setWord(w)} /></div>
+        <div className="sv-h3-wall"><Signer onWord={onWord} /></div>
         <div className="sv-h3-glow" aria-hidden="true" />
         <div className="sv-wrap sv-h3-in">
           <h1>Every gesture,<br /><em>heard.</em></h1>
@@ -47,7 +48,7 @@ export default function Home() {
         <div className="sv-wrap sv-watch">
           <div>
             <h2>Watch it <em>signed.</em></h2>
-            <p className="sv-muted sv-watch-p">Every word the model knows is replayed from the same landmark recording it learned from. This is <b>{pretty(word).toLowerCase()}</b>, the word on the wall right now. Drag to turn it.</p>
+            <p className="sv-muted sv-watch-p">Every word the model knows is replayed from the same landmark recording it learned from. This is <b>{pretty(word).toLowerCase()}</b>, the word being signed above right now. Drag to turn it.</p>
             <div className="sv-stats">
               <div><b>261</b><span>signs, where most published ISL work reports on twenty</span></div>
               <div><b>95.95%</b><span>correct on 642 clips the model never saw</span></div>

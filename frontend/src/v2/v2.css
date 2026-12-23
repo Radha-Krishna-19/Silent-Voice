@@ -376,3 +376,24 @@
 .sv-packs button:hover { color: var(--ink); border-color: var(--copper); }
 .sv-packs button[aria-pressed="true"] { background: var(--copper); border-color: var(--copper); color: #0b0b0d; }
 .sv-packs button[aria-pressed="true"] span { color: rgba(11,11,13,.6); }
+
+/* ===================== v5: the signer, and things arriving ===================== */
+.sv-signer { position: absolute; inset: 0; margin: 0; }
+.sv-signer canvas { position: absolute; inset: 4% 0 18% 0; width: 100%; height: 78%; }
+.sv-signer figcaption { position: absolute; left: 8%; right: 8%; bottom: 7%; display: grid; gap: 10px; justify-items: start; }
+.sv-signer-tag { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted, #9b958a); }
+.sv-signer-word { font-family: Fraunces, Georgia, serif; font-style: italic; font-size: clamp(44px, 5vw, 80px); line-height: 1; color: #f2ece0; }
+.sv-signer-word span { display: inline-block; animation: sv-letter .55s cubic-bezier(.16,1,.3,1) both; }
+@keyframes sv-letter { from { opacity: 0; transform: translateY(.3em); filter: blur(6px); } }
+.sv-signer-bar { width: min(260px, 70%); height: 2px; background: rgba(242,236,224,.12); overflow: hidden; }
+.sv-signer-bar i { display: block; height: 100%; background: linear-gradient(90deg, #c97b4a, #6ee7f2); transform-origin: left; }
+.sv-h3-wall { opacity: 1; }
+/* sections rise into place as they scroll in */
+.sv-reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s cubic-bezier(.16,1,.3,1), transform .8s cubic-bezier(.16,1,.3,1); }
+.sv-reveal.in { opacity: 1; transform: none; }
+.sv-h3 h1 { animation: sv-rise 1s cubic-bezier(.16,1,.3,1) both; }
+.sv-h3 h1 em { display: inline-block; animation: sv-rise 1.1s cubic-bezier(.16,1,.3,1) .25s both; }
+.sv-h3 .sv-lead, .sv-h3 .sv-cta, .sv-h3-note { animation: sv-rise .9s cubic-bezier(.16,1,.3,1) .45s both; }
+@keyframes sv-rise { from { opacity: 0; transform: translateY(24px); filter: blur(4px); } }
+@media (max-width: 900px) { .sv-h3-wall { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .sv-reveal { opacity: 1; transform: none; } .sv-h3 h1, .sv-h3 h1 em, .sv-h3 .sv-lead, .sv-h3 .sv-cta, .sv-h3-note, .sv-signer-word span { animation: none; } }

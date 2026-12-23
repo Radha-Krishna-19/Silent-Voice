@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import "./v2.css";
 import { STATIC_BUILD } from "../lib/api";
@@ -8,15 +8,6 @@ export const pretty = (label) => {
   const l = String(label || "");
   return PAIRS[l] || l.replace(/_or_/g, " / ").replace(/_/g, " ");
 };
-const THEME_KEY = "silentvoice.theme";
-
-function initialTheme() {
-  try {
-    const t = localStorage.getItem(THEME_KEY);
-    if (t === "light" || t === "dark") return t;
-  } catch { /* storage blocked */ }
-  return "dark";          // the night look is the identity: signs drawn in light
-}
 
 export function Mark() {
   // two open hands meeting: the product in one glyph
@@ -29,16 +20,31 @@ export function Mark() {
 }
 
 export default function Shell({ children }) {
-  const [theme, setTheme] = useState(initialTheme);
   const { pathname } = useLocation();
+  // Silent Voice is dark only: the glowing hands and copper/cyan need the night.
   useEffect(() => {
-    try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }
-    document.documentElement.style.colorScheme = theme;
-    document.body.style.background = theme === "dark" ? "#07080d" : "#fbfaf7";
-  }, [theme]);
+    document.documentElement.style.colorScheme = "dark";
+    document.body.style.background = "#0b0b0d";
+  }, []);
+
+  // Sections below the first screen rise into place as they scroll in.
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+    }), { rootMargin: "0px 0px -10% 0px" });
+    const id = requestAnimationFrame(() => {
+      document.querySelectorAll(".sv-page section:not(.sv-h3), .sv-page .sv-grid, .sv-page .sv-flow > *, .sv-page .sv-stats > *")
+        .forEach((el, i) => {
+          if (el.getBoundingClientRect().top < innerHeight * 0.9) return;
+          el.classList.add("sv-reveal"); el.style.transitionDelay = `${(i % 4) * 70}ms`; io.observe(el);
+        });
+    });
+    return () => { cancelAnimationFrame(id); io.disconnect(); };
+  }, [pathname]);
 
   return (
-    <div className="sv" data-theme={theme}>
+    <div className="sv" data-theme="dark">
       <a href="#main" className="sv-btn sv-btn-primary" style={{ position: "absolute", left: -9999 }} onFocus={(e) => { e.target.style.left = "12px"; e.target.style.top = "12px"; }} onBlur={(e) => { e.target.style.left = "-9999px"; }}>Skip to content</a>
       <header className="sv-head">
         <div className="sv-wrap">
@@ -47,13 +53,6 @@ export default function Shell({ children }) {
             <NavLink to="/translate">Translate</NavLink>
             <NavLink to="/learn">Learn</NavLink>
             <NavLink to="/about">About</NavLink>
-            <button type="button" className="sv-icon-btn" style={{ marginLeft: 6 }}
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
-              {theme === "dark"
-                ? <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor" /><g stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></g></svg>
-                : <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor" /></svg>}
-            </button>
           </nav>
         </div>
       </header>
